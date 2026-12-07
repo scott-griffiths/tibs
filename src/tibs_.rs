@@ -1923,12 +1923,12 @@ impl WordField {
                 Some(match length {
                     64 => v.to_bits(),
                     32 => u64::from((v as f32).to_bits()),
-                    _ => u64::from(f16::from_f64(v).to_bits()),
+                    _ => u64::from(helpers::f16_from_f64(v).to_bits()),
                 })
             }
-            WordReading::BFloat => {
-                Some(u64::from(bf16::from_f64(value.extract::<f64>()?).to_bits()))
-            }
+            WordReading::BFloat => Some(u64::from(
+                helpers::bf16_from_f64(value.extract::<f64>()?).to_bits(),
+            )),
             WordReading::NarrowFloat(format, _) => Some(u64::from(encode_narrow_float(
                 value.extract::<f64>()?,
                 format,

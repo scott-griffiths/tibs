@@ -372,6 +372,45 @@ pub(crate) fn push_int_bits(
     Ok(())
 }
 
+/// Round `value` to an `f32` using round-to-odd: when the result is inexact,
+/// its last significand bit is set.
+///
+/// `half`'s `f16::from_f64` and `bf16::from_f64` don't round correctly for
+/// every input: a value just above or below a tie can land on the wrong side,
+/// as if it had been rounded to `f32` first and then rounded again. Rounding
+/// to odd in a format with at least two more significand bits than the target
+/// (24 against 11 and 8) keeps enough information for the second rounding to
+/// give the same result as one direct, correctly rounded conversion.
+fn f64_to_f32_round_to_odd(value: f64) -> f32 {
+    let nearest = value as f32;
+    if value.is_nan()
+        || nearest.is_infinite()
+        || f64::from(nearest) == value
+        || nearest.to_bits() & 1 == 1
+    {
+        return nearest;
+    }
+    // Inexact with an even last bit: the odd neighbour on the same side of
+    // `value` is one step away, towards `value`. Steps are on the magnitude,
+    // so this also works for negative values and for zero.
+    let bits = nearest.to_bits();
+    if f64::from(nearest).abs() > value.abs() {
+        f32::from_bits(bits - 1)
+    } else {
+        f32::from_bits(bits + 1)
+    }
+}
+
+/// `value` rounded to the nearest `f16`, ties to even.
+pub(crate) fn f16_from_f64(value: f64) -> f16 {
+    f16::from_f32(f64_to_f32_round_to_odd(value))
+}
+
+/// `value` rounded to the nearest `bf16`, ties to even.
+pub(crate) fn bf16_from_f64(value: f64) -> bf16 {
+    bf16::from_f32(f64_to_f32_round_to_odd(value))
+}
+
 /// Append `value` to `out` as the `byte_length` bytes of a validated float
 /// dtype. The byte-wise counterpart of [`bv_from_f64`].
 pub(crate) fn push_f64_bytes(
@@ -393,7 +432,7 @@ pub(crate) fn push_f64_bytes(
     match byte_length {
         8 => push!(value.to_bits()),
         4 => push!((value as f32).to_bits()),
-        2 => push!(f16::from_f64(value).to_bits()),
+        2 => push!(f16_from_f64(value).to_bits()),
         _ => unreachable!("validated float dtypes are 2, 4 or 8 bytes"),
     }
 }
@@ -405,7 +444,7 @@ pub(crate) fn push_f64_bytes(
 /// which cannot tell `f16` from `bf16`, and its match sits in the hot pack
 /// loop for every float dtype.
 pub(crate) fn push_bf16_bytes(out: &mut Vec<u8>, value: f64, is_little_endian: bool) {
-    let bits = bf16::from_f64(value).to_bits();
+    let bits = bf16_from_f64(value).to_bits();
     if is_little_endian {
         out.extend_from_slice(&bits.to_le_bytes());
     } else {
@@ -417,7 +456,7 @@ pub(crate) fn push_bf16_bytes(out: &mut Vec<u8>, value: f64, is_little_endian: b
 /// as [`push_bf16_bytes`]. The length is always 16, since `Dtype` rejects any
 /// other length for the kind when it is built.
 pub(crate) fn bv_from_bf16(value: f64, is_little_endian: bool) -> BV {
-    let bits = bf16::from_f64(value).to_bits();
+    let bits = bf16_from_f64(value).to_bits();
     let mut bv = BV::repeat(false, 16);
     if is_little_endian {
         bv.store_le(bits);
@@ -455,7 +494,7 @@ pub(crate) fn bv_from_f64(value: f64, length: usize, is_little_endian: bool) -> 
             bv
         }
         16 => {
-            let value_f16 = f16::from_f64(value);
+            let value_f16 = f16_from_f64(value);
             let mut bv = BV::repeat(false, 16);
             if is_little_endian {
                 bv.store_le(value_f16.to_bits());

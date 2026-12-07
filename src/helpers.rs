@@ -35,9 +35,9 @@ pub(crate) use minifloat::{
     NarrowFloatEncodeError, NarrowFloatFormat, encode_narrow_float, narrow_float_decode_table,
 };
 pub(crate) use numeric::{
-    FAST_INT_BITS, PackedInt, bv_from_bf16, bv_from_f64, bv_from_int, bv_from_uint,
-    byte_order_name, pack_int, pack_uint, push_bf16_bytes, push_f64_bytes, push_int_bits,
-    push_int_bytes,
+    FAST_INT_BITS, PackedInt, bf16_from_f64, bv_from_bf16, bv_from_f64, bv_from_int, bv_from_uint,
+    byte_order_name, f16_from_f64, pack_int, pack_uint, push_bf16_bytes, push_f64_bytes,
+    push_int_bits, push_int_bytes,
 };
 pub(crate) use parse::{bv_from_bin, bv_from_hex, bv_from_oct, str_to_bv};
 pub(crate) use python::{

@@ -258,6 +258,56 @@ def test_bf16_byte_order_swaps_the_two_bytes():
     assert Tibs("0x3f80").to_value("bf16_be") == 1.0
 
 
+# Each of these is one binary64 step away from the midpoint of two adjacent
+# codes, so it must round to the nearer one. Rounding through f32 first moves
+# it onto the midpoint, and ties-to-even then picks the other code.
+NEAR_TIE_PATTERNS = [
+    ("f16", 45840.00000000001, "7999"),
+    ("f16", 1.0249023437499998, "3c19"),
+    ("f16", 4578.000000000001, "6c79"),
+    ("bf16", -0.10668945312500001, "bddb"),
+    ("bf16", 3.378060008498062e20, "6193"),
+]
+
+
+@pytest.mark.parametrize("dtype,value,hex_pattern", NEAR_TIE_PATTERNS)
+def test_f16_and_bf16_round_values_next_to_a_tie_once(dtype, value, hex_pattern):
+    assert Tibs.from_value(dtype, value).hex == hex_pattern
+    assert Dtype(dtype).pack(value).hex == hex_pattern
+    assert Tibs.from_values(dtype, [value, value]).hex == hex_pattern * 2
+    assert Dtype(dtype).pack_values([value]).hex == hex_pattern
+    if dtype == "f16":
+        assert Tibs.from_f(value, 16).hex == hex_pattern
+        m = Mutibs.from_zeros(16)
+        m.f = value
+        assert m.hex == hex_pattern
+
+
+@pytest.mark.parametrize("dtype", ["f16", "bf16"])
+def test_f16_and_bf16_round_to_nearest_ties_to_even_for_every_code(dtype):
+    # For each pair of adjacent finite codes, the midpoint goes to the even
+    # code and the doubles either side of it go to the nearer code.
+    largest_finite = 0x7BFF if dtype == "f16" else 0x7F7F
+    codes = range(largest_finite + 1)
+    decoded = Tibs.from_values("u16", list(codes)).to_values(dtype)
+    values = []
+    expected = []
+    for code in codes[:-1]:
+        low, high = decoded[code], decoded[code + 1]
+        midpoint = (low + high) / 2
+        even = code if code % 2 == 0 else code + 1
+        for sign in (0, 0x8000):
+            s = -1.0 if sign else 1.0
+            values += [
+                s * math.nextafter(midpoint, 0.0),
+                s * midpoint,
+                s * math.nextafter(midpoint, math.inf),
+            ]
+            expected += [sign | code, sign | even, sign | (code + 1)]
+
+    assert Tibs.from_values(dtype, values).to_values("u16") == expected
+
+
 def test_bf16_values_pack_and_unpack_in_bulk():
     values = [1.0, -2.0, 0.125, 256.0]
 
