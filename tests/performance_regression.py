@@ -44,6 +44,8 @@ _value_rng = random.Random(0xB17)
 VALUE_WORDS = [_value_rng.randrange(1 << 16) for _ in range(20_000)]
 VALUE_BYTES = Tibs.from_values("u16", VALUE_WORDS).to_bytes()
 FLOAT_VALUES = [_value_rng.uniform(-1e6, 1e6) for _ in range(20_000)]
+# Within the f16 range, so these exercise rounding rather than overflow.
+HALF_FLOAT_VALUES = [_value_rng.uniform(-1e3, 1e3) for _ in range(20_000)]
 _bulk_set_rng = random.Random("tibs-bulk-set")
 BULK_SET_POSITIONS = [
     [_bulk_set_rng.randrange(len(SEARCH_TIBS)) for _ in range(8)]
@@ -345,6 +347,22 @@ def test_pack_f32_values(benchmark):
 
     result = benchmark(pack_f32_values)
     assert len(result) == 32 * len(FLOAT_VALUES)
+
+
+def test_pack_f16_values(benchmark):
+    def pack_f16_values():
+        return Tibs.from_values("f16", HALF_FLOAT_VALUES)
+
+    result = benchmark(pack_f16_values)
+    assert len(result) == 16 * len(HALF_FLOAT_VALUES)
+
+
+def test_pack_bf16_values(benchmark):
+    def pack_bf16_values():
+        return Tibs.from_values("bf16", HALF_FLOAT_VALUES)
+
+    result = benchmark(pack_bf16_values)
+    assert len(result) == 16 * len(HALF_FLOAT_VALUES)
 
 
 def test_pack_f64_values(benchmark):

@@ -375,30 +375,31 @@ pub(crate) fn push_int_bits(
 /// Round `value` to an `f32` using round-to-odd: when the result is inexact,
 /// its last significand bit is set.
 ///
-/// `half`'s `f16::from_f64` and `bf16::from_f64` don't round correctly for
-/// every input: a value just above or below a tie can land on the wrong side,
-/// as if it had been rounded to `f32` first and then rounded again. Rounding
-/// to odd in a format with at least two more significand bits than the target
-/// (24 against 11 and 8) keeps enough information for the second rounding to
-/// give the same result as one direct, correctly rounded conversion.
+/// `half`'s `f16::from_f64` and `bf16::from_f64` don't round correctly on
+/// every machine: a value just above or below a tie can land on the wrong
+/// side. On x86 with F16C the f64 is rounded to `f32` and then rounded again,
+/// and the software path, used for `bf16` everywhere and for `f16` without
+/// hardware support, drops the low 32 bits of the f64 before rounding.
+/// Rounding to odd in a format with at least two more significand bits than
+/// the target (24 against 11 and 8) keeps enough information for the second
+/// rounding to give the same result as one direct, correctly rounded
+/// conversion.
+///
+/// This is truncation towards zero with the last bit set when anything was
+/// lost. It is written without branches because the branches are taken about
+/// half the time on real data, and the mispredictions made packing many
+/// values more than twice as slow. A finite value too large for an `f32`
+/// becomes `f32::MAX`, which still rounds to infinity in both targets, and
+/// signed zeros keep their sign.
+#[inline]
 fn f64_to_f32_round_to_odd(value: f64) -> f32 {
     let nearest = value as f32;
-    if value.is_nan()
-        || nearest.is_infinite()
-        || f64::from(nearest) == value
-        || nearest.to_bits() & 1 == 1
-    {
-        return nearest;
-    }
-    // Inexact with an even last bit: the odd neighbour on the same side of
-    // `value` is one step away, towards `value`. Steps are on the magnitude,
-    // so this also works for negative values and for zero.
-    let bits = nearest.to_bits();
-    if f64::from(nearest).abs() > value.abs() {
-        f32::from_bits(bits - 1)
-    } else {
-        f32::from_bits(bits + 1)
-    }
+    let back = f64::from(nearest);
+    // Rounding to nearest only moves away from zero when it was inexact, and
+    // then `nearest` is non-zero, so stepping its magnitude down can't wrap.
+    let rounded_away = u32::from(back.abs() > value.abs());
+    let inexact = u32::from(back != value && !value.is_nan());
+    f32::from_bits((nearest.to_bits() - rounded_away) | inexact)
 }
 
 /// `value` rounded to the nearest `f16`, ties to even.
