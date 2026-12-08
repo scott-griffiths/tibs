@@ -73,6 +73,10 @@
 * The iterators returned by `iter()`, `chunks_iter`, `rchunks_iter`,
   `find_all_iter`, `rfind_all_iter` and `to_values_iter` now report their
   module as `tibs` rather than `builtins`.
+* Packing a float as `f16` or `bf16` now always rounds to the nearest value,
+  ties to even. A value just above or below the midpoint of two codes could
+  be rounded the wrong way, as if rounded to `f32` first, so
+  `Tibs.from_value('f16', 45840.00000000001)` gave 45824 rather than 45856.
 * Performance improvements. Bitwise operations between values whose bits start
   at different offsets, such as two slices, are up to seven times faster.
   Packing many records with a tuple dtype is over three times faster, and hex
