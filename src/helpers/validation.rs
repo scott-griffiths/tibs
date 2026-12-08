@@ -123,7 +123,9 @@ pub(crate) fn validate_shift(s: &impl BitCollection, n: i64) -> PyResult<usize> 
             "Cannot bit shift by a negative amount.",
         ));
     }
-    Ok(n as usize)
+    // Shifting by the length or more clears every bit, so on a 32-bit build
+    // a shift too large for a `usize` saturates rather than being truncated.
+    Ok(usize::try_from(n).unwrap_or(usize::MAX))
 }
 
 #[inline]

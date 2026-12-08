@@ -1675,7 +1675,11 @@ impl DtypeArray {
         let dtype = extract_dtype(dtype)?;
         let repr = DtypeRepr::Array {
             dtype: Box::new(dtype.repr),
-            count: count as usize,
+            // `usize` is 32 bits on a 32-bit build, where a cast would drop
+            // the top bits. The spec parser refuses such a count too.
+            count: usize::try_from(count).map_err(|_| {
+                PyValueError::new_err(format!("DtypeArray count of {count} is too large."))
+            })?,
         };
         Py::new(
             py,

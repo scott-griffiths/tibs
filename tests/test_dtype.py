@@ -1569,6 +1569,12 @@ def test_unpacking_more_zero_length_items_than_fit_in_memory_raises(spec, count)
     # The bits being read put no bound on the count of an array of zero-length
     # items, and the space for the result was reserved on trust: this aborted
     # the process, or panicked for a count too large for any allocation.
+    if count > 2 * sys.maxsize + 1:
+        # Past usize::MAX, which only 2**45 is, on a 32-bit build. Such a
+        # count can't be held at all, so the spec is refused when it's built.
+        with pytest.raises(ValueError, match="array count is too large"):
+            Dtype(spec.format(count))
+        return
     dtype = Dtype(spec.format(count))
     data = b"" if dtype.length == 0 else b"\x00"
     with pytest.raises(MemoryError):
@@ -1577,6 +1583,16 @@ def test_unpacking_more_zero_length_items_than_fit_in_memory_raises(spec, count)
         Tibs(data).to_value(dtype)
     with pytest.raises(MemoryError):
         Reader(Tibs(data)).read_value(dtype)
+
+
+def test_array_count_from_params_is_not_truncated():
+    # On a 32-bit build a count of 2**32 + 3 used to become 3.
+    count = 2**32 + 3
+    if count > 2 * sys.maxsize + 1:
+        with pytest.raises(ValueError, match="too large"):
+            DtypeArray.from_params("u8", count)
+    else:
+        assert DtypeArray.from_params("u8", count).count == count
 
 
 def test_unpacking_many_zero_length_items_still_works():

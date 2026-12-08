@@ -142,7 +142,7 @@ jobs:
         run: |
           set -e
           docker run --rm -v ${{ github.workspace }}:/io -w /io alpine:latest sh -c '
-            apk add py3-pip py3-virtualenv
+            apk add py3-pip py3-virtualenv py3-packaging
             python3 -m virtualenv .venv
             source .venv/bin/activate
             pip install pytest hypothesis pytest-benchmark
@@ -157,7 +157,7 @@ jobs:
           distro: alpine_latest
           githubToken: ${{ github.token }}
           install: |
-            apk add py3-virtualenv
+            apk add py3-virtualenv py3-packaging
           run: |
             set -e
             python3 -m virtualenv .venv

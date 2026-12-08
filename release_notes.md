@@ -77,6 +77,13 @@
   ties to even. A value just above or below the midpoint of two codes could
   be rounded the wrong way, as if rounded to `f32` first, so
   `Tibs.from_value('f16', 45840.00000000001)` gave 45824 rather than 45856.
+* On 32-bit builds, a count or amount of 2**32 or more no longer loses its
+  top bits. `Reader.read_values('u8', 2**32 + 1)` read one value rather than
+  raising, and the same truncation affected `Reader.read_bits` and
+  `peek_bits`, the `count` of `chunks`, `chunks_iter` and `rchunks_iter`,
+  `rotate_left`, `rotate_right` and their copying forms, the shift
+  operators, `byte_swap`, and `DtypeArray.from_params`, which now refuses
+  such a count as the spec parser does.
 * Performance improvements. Bitwise operations between values whose bits start
   at different offsets, such as two slices, are up to seven times faster.
   Packing many records with a tuple dtype is over three times faster, and hex

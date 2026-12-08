@@ -418,13 +418,17 @@ pub(crate) trait BitCollection: Sized + Clone {
                 "Need a positive byte length for byte_swap. Received '{byte_length}'."
             )));
         }
-        let byte_length = byte_length as usize;
         let self_byte_length = len / 8;
-        if !self_byte_length.is_multiple_of(byte_length) {
+        // A byte length too large for a `usize`, possible on a 32-bit build,
+        // divides only empty data, which was dealt with above.
+        let fits = usize::try_from(byte_length)
+            .ok()
+            .filter(|&b| self_byte_length.is_multiple_of(b));
+        let Some(byte_length) = fits else {
             return Err(PyValueError::new_err(format!(
                 "The data to byte_swap is {self_byte_length} bytes long, but it needs to be a multiple of {byte_length} bytes."
             )));
-        }
+        };
 
         let mut bytes = self.to_byte_data()?;
         reverse_byte_groups(&mut bytes, byte_length);
@@ -740,7 +744,9 @@ pub(crate) fn validate_chunk_args(
                 }
             )));
         }
-        Some(count) => count as usize,
+        // More chunks than a `usize` can count, possible on a 32-bit build, is
+        // no limit at all, rather than the count with its top bits dropped.
+        Some(count) => usize::try_from(count).unwrap_or(usize::MAX),
         None => usize::MAX,
     };
     Ok((chunk_size as usize, max_chunks))

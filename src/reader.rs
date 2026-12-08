@@ -538,12 +538,20 @@ impl Reader {
                     "Cannot read a negative number of values ({count})."
                 )));
             }
-            Some(count) => (count as usize).checked_mul(dtype.length).ok_or_else(|| {
-                PyValueError::new_err(format!(
-                    "Cannot read {count} values of {} bits: the total length is too large to represent.",
-                    dtype.length
-                ))
-            })?,
+            // Values of no length read no bits, however many there are. How
+            // many can be returned is decided below, when the list is made.
+            Some(_) if dtype.length == 0 => 0,
+            // `usize` is 32 bits on a 32-bit build, so the count is narrowed
+            // with a check rather than a cast, which would drop its top bits.
+            Some(count) => usize::try_from(count)
+                .ok()
+                .and_then(|count| count.checked_mul(dtype.length))
+                .ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "Cannot read {count} values of {} bits: the total length is too large to represent.",
+                        dtype.length
+                    ))
+                })?,
         };
             let end = end_of_read(r.position(), bits, len)?;
             let taken = r.take(py, r.position(), bits)?;
@@ -554,12 +562,13 @@ impl Reader {
             // `count` is known here, and every value is the same immutable
             // empty one, so a single object is shared rather than decoded
             // `count` times.
-            let count = count.unwrap_or(0) as usize;
+            let count = count.unwrap_or(0);
+            let too_many =
+                || PyMemoryError::new_err(format!("Cannot allocate a list of {count} values."));
+            let count = usize::try_from(count).map_err(|_| too_many())?;
             let value = taken.value(py, &dtype)?;
             let mut values = Vec::new();
-            values.try_reserve_exact(count).map_err(|_| {
-                PyMemoryError::new_err(format!("Cannot allocate a list of {count} values."))
-            })?;
+            values.try_reserve_exact(count).map_err(|_| too_many())?;
             values.extend((0..count).map(|_| value.clone_ref(py)));
             return Ok(values);
         }
@@ -1062,7 +1071,9 @@ fn validate_read_length(n: i64) -> PyResult<usize> {
             "Cannot read a negative number of bits ({n})."
         )));
     }
-    Ok(n as usize)
+    // On a 32-bit build a cast would drop the top bits of `n`. No source can
+    // be longer than `usize::MAX` bits, so that many is still too many.
+    Ok(usize::try_from(n).unwrap_or(usize::MAX))
 }
 
 ///     The context manager returned by :meth:`Reader.bookmark`.

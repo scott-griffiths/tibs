@@ -751,6 +751,19 @@ def test_read_values_of_a_zero_length_dtype_with_an_unallocatable_count():
         Reader(Tibs()).read_values("bits0", 2**62)
 
 
+def test_counts_too_large_for_32_bits_are_not_truncated():
+    # On a 32-bit build these counts used to lose their top 32 bits, so
+    # 2**32 + 1 values read as one and 2**32 + 8 bits as eight.
+    r = Reader(Tibs("0xff"))
+    with pytest.raises(ValueError):
+        r.read_values("u8", 2**32 + 1)
+    with pytest.raises(ReadError):
+        r.read_bits(2**32 + 8)
+    with pytest.raises(ReadError):
+        r.peek_bits(2**32 + 8)
+    assert r.pos == 0
+
+
 def test_tuples_with_zero_length_fields_read_like_their_length():
     t = Dtype("(u8, [u8; 0], bool)").pack_values([(1, (), True), (2, (), False)])
     r = Reader(t)

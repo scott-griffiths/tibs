@@ -1073,17 +1073,16 @@ impl Mutibs {
         if self.is_empty() {
             return Err(PyValueError::new_err("Cannot rotate an empty Mutibs."));
         }
-        let n = match n {
-            ..0 => {
-                return Err(PyValueError::new_err("Cannot rotate by a negative amount."));
-            }
-            _ => n as usize,
-        };
+        if n < 0 {
+            return Err(PyValueError::new_err("Cannot rotate by a negative amount."));
+        }
 
         let (start, end) = validate_slice(self.len(), start, end)?;
         if start != end {
             let span = end - start;
-            let n = n % span;
+            // Reduced in 64 bits: a `usize` is 32 bits on a 32-bit build, and
+            // a cast would drop the top bits of `n` before the reduction.
+            let n = (n as u64 % span as u64) as usize;
             // Rotating right by n is rotating left by the rest of the span.
             let by = if rotate_left { n } else { (span - n) % span };
             // The span is measured from the first bit of the value, which need

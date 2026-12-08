@@ -700,6 +700,24 @@ def test_endianness_u():
         _ = Tibs('0x123').be.u
 
 
+@pytest.mark.parametrize("cls", [Tibs, Mutibs])
+def test_amounts_too_large_for_32_bits_are_not_truncated(cls):
+    # On a 32-bit build these used to lose their top 32 bits, so that
+    # 2**32 + 1 acted as 1 and 2**32 as 0.
+    t = cls("0b1011")
+    big = 2**32 + 1
+    assert list(t.chunks(1, count=2**32)) == list(t.chunks(1))
+    if cls is Tibs:
+        assert list(t.chunks_iter(1, count=2**32)) == list(t.chunks(1))
+        assert list(t.rchunks_iter(1, count=2**32)) == list(t.chunks(1))[::-1]
+    assert (t << 2**32) == Tibs("0b0000")
+    assert (t >> 2**32) == Tibs("0b0000")
+    assert t.rotated_left(big) == t.rotated_left(big % 4)
+    assert t.rotated_right(big) == t.rotated_right(big % 4)
+    with pytest.raises(ValueError, match="multiple of"):
+        cls("0x0102").byte_swapped(2**32 + 2)
+
+
 def test_rchunks():
     t = Tibs('0b111')
     for i in range(5):
