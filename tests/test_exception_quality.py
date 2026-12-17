@@ -85,6 +85,25 @@ def test_position_iterables_treat_an_oversized_item_as_out_of_range(cls, contain
         bits.with_set(container([OVERSIZED_INDEX]))
 
 
+@pytest.mark.parametrize("wrap", [lambda x: x, lambda x: [x], lambda x: (x,), lambda x: iter([x])])
+def test_position_conversion_preserves_overflow_from_user_code(wrap):
+    class BadIndex:
+        def __index__(self):
+            raise OverflowError("user index")
+
+    with pytest.raises(OverflowError, match="user index"):
+        Tibs("0b1").with_set(wrap(BadIndex()))
+
+
+def test_position_iterator_preserves_overflow_from_user_code():
+    def positions():
+        yield 0
+        raise OverflowError("user iterator")
+
+    with pytest.raises(OverflowError, match="user iterator"):
+        Tibs("0b1").with_set(positions())
+
+
 def test_mutable_subscription_treats_an_oversized_integer_as_out_of_range():
     bits = Mutibs("0b1")
 

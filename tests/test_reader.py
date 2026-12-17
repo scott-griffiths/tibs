@@ -151,6 +151,22 @@ def test_read_values_reports_an_unrepresentable_count_as_a_value_error():
     assert r.pos == 0
 
 
+def test_read_values_preserves_count_conversion_errors_and_position():
+    class BadCount:
+        def __index__(self):
+            raise OverflowError("user count")
+
+    r = Reader(Tibs("0x0102"))
+    r.read_bits(8)
+    with pytest.raises(OverflowError, match="user count"):
+        r.read_values("u8", BadCount())
+    with pytest.raises(TypeError):
+        r.read_values("u8", 1.5)
+    with pytest.raises(ValueError):
+        r.read_values("u8", -(2**100))
+    assert r.pos == 8
+
+
 def test_read_values_without_a_count_reads_the_whole_items_that_fit():
     r = Reader(Tibs("0x0102030405"))
     r.read_values("u8", 2)

@@ -6,7 +6,7 @@ use crate::dtype::{
 use crate::enums::{BitOrder, DtypeKind};
 use crate::mutibs::Mutibs;
 use crate::tibs_::{SearchParams, Tibs, find_in_bits, py_from_value, py_values_from_range};
-use pyo3::exceptions::{PyMemoryError, PyValueError};
+use pyo3::exceptions::{PyMemoryError, PyOverflowError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::sync::critical_section::{with_critical_section, with_critical_section2};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -523,8 +523,23 @@ impl Reader {
         slf: &Bound<'_, Self>,
         py: Python<'_>,
         dtype: &Bound<'_, PyAny>,
-        count: Option<i64>,
+        count: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Vec<Py<PyAny>>> {
+        // Only translate overflow narrowing the integer, not an exception
+        // from the caller's __index__.
+        let count = count
+            .map(|value| {
+                crate::helpers::to_index(value)?
+                    .extract::<i64>()
+                    .map_err(|err| {
+                        if err.is_instance_of::<PyOverflowError>(py) {
+                            PyValueError::new_err("The count is too large to represent.")
+                        } else {
+                            err
+                        }
+                    })
+            })
+            .transpose()?;
         let dtype = extract_dtype(dtype)?;
         if count.is_none() && dtype.length == 0 {
             return Err(dtype.zero_length_values_error());

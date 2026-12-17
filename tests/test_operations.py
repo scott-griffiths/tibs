@@ -1139,6 +1139,18 @@ class TestSet:
         bits = cls.from_zeros(3)
         assert bits.with_set(positions) == bits.with_set(list(positions))
 
+    @pytest.mark.parametrize("method", ["set", "unset", "invert"])
+    def test_extreme_range_positions(self, method):
+        bits = Mutibs("0b010")
+        expected = Mutibs("0b010")
+        for step in (-sys.maxsize - 1, -(2**100)):
+            getattr(bits, method)(range(-1, -2, step))
+            getattr(expected, method)([-1])
+            assert bits == expected
+
+        with pytest.raises(IndexError):
+            getattr(bits, method)(range(2**100))
+
     def test_set(self):
         a = Tibs.from_zeros(16)
         a = a.to_mutibs()

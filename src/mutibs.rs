@@ -58,7 +58,7 @@ pub(crate) enum Positions {
     /// The argument was neither an index nor iterable. The error is raised at
     /// write time so that the message can name the calling method.
     NotIndexable,
-    /// A single index too large to be one. Raised at write time so the message
+    /// An index too large to represent. Raised at write time so the message
     /// can quote the length actually in force.
     IndexOverflow,
 }
@@ -700,7 +700,47 @@ impl Mutibs {
     /// iterable's `len()` claims before reading anything: see
     /// [`helpers::collect_items`].
     fn collect_position_indices(pos: &Bound<'_, PyAny>) -> PyResult<Vec<isize>> {
-        helpers::collect_items(pos, |item| item.extract::<isize>())
+        helpers::collect_items(pos, |item| {
+            helpers::to_index(item)?
+                .extract::<isize>()
+                .map_err(|err| Self::position_conversion_error(item.py(), err))
+        })
+    }
+
+    // Called only after __index__ has succeeded.
+    fn position_conversion_error(py: Python<'_>, err: PyErr) -> PyErr {
+        if err.is_instance_of::<PyOverflowError>(py) {
+            PyIndexError::new_err("Bit position is out of range.")
+        } else {
+            err
+        }
+    }
+
+    fn read_position_range(pos: &Bound<'_, PyAny>) -> PyResult<Positions> {
+        let parts = || -> PyResult<Positions> {
+            Ok(Positions::Range {
+                start: pos.getattr("start")?.extract()?,
+                stop: pos.getattr("stop")?.extract()?,
+                step: pos.getattr("step")?.extract()?,
+            })
+        };
+        match parts() {
+            Err(err) if err.is_instance_of::<PyOverflowError>(pos.py()) => {
+                // A bound or step need not fit even when all yielded indices do.
+                // For two or more valid indices the stride is at most twice
+                // BS::MAX_BITS and the stop is at most one stride beyond the
+                // last index, so all three parts would fit in isize.
+                if !pos.is_truthy()? {
+                    return Ok(Positions::Many(Vec::new()));
+                }
+                let first = pos.get_item(0)?;
+                if !first.eq(pos.get_item(-1)?)? {
+                    return Ok(Positions::IndexOverflow);
+                }
+                Self::read_positions(Some(&first))
+            }
+            result => result,
+        }
     }
 
     /// Bit positions for `set`, `unset` and `invert`, read out of Python.
@@ -731,33 +771,25 @@ impl Mutibs {
                 |index| unsafe { ffi::PyTuple_GetItem(items, index) },
             );
         }
-        let index = match try_extract_index(pos) {
-            Ok(index) => index,
-            Err(error) if error.is_instance_of::<PyOverflowError>(pos.py()) => {
-                return Ok(Positions::IndexOverflow);
-            }
-            Err(error) => return Err(error),
-        };
-        match index {
-            Some(index) => Ok(Positions::One(index)),
-            None if pos.is_instance_of::<pyo3::types::PyRange>() => Ok(Positions::Range {
-                start: pos
-                    .getattr("start")?
-                    .extract::<Option<isize>>()?
-                    .unwrap_or(0),
-                stop: pos.getattr("stop")?.extract::<isize>()?,
-                step: pos
-                    .getattr("step")?
-                    .extract::<Option<isize>>()?
-                    .unwrap_or(1),
-            }),
-            None => {
-                if pos.try_iter().is_err() {
-                    return Ok(Positions::NotIndexable);
-                }
-                Ok(Positions::Many(Self::collect_position_indices(pos)?))
-            }
+        if pos.is_instance_of::<pyo3::types::PyRange>() {
+            return Self::read_position_range(pos);
         }
+        if unsafe { ffi::PyIndex_Check(pos.as_ptr()) } != 0 {
+            return match helpers::to_index(pos)?.extract::<isize>() {
+                Ok(index) => Ok(Positions::One(index)),
+                Err(err) if err.is_instance_of::<PyOverflowError>(pos.py()) => {
+                    Ok(Positions::IndexOverflow)
+                }
+                Err(err) => Err(err),
+            };
+        }
+        if let Err(err) = pos.try_iter() {
+            if err.is_instance_of::<PyTypeError>(pos.py()) {
+                return Ok(Positions::NotIndexable);
+            }
+            return Err(err);
+        }
+        Ok(Positions::Many(Self::collect_position_indices(pos)?))
     }
 
     /// Read one bit position per sequence entry, without range-checking them.
@@ -811,7 +843,7 @@ impl Mutibs {
             }
             let value = unsafe { ffi::PyLong_AsSsize_t(item) };
             if value == -1 && unsafe { !ffi::PyErr_Occurred().is_null() } {
-                return Err(PyErr::fetch(py));
+                return Err(Self::position_conversion_error(py, PyErr::fetch(py)));
             }
             push(position, value);
             position += 1;
@@ -834,7 +866,7 @@ impl Mutibs {
                 value
             };
             if value == -1 && unsafe { !ffi::PyErr_Occurred().is_null() } {
-                return Err(PyErr::fetch(py));
+                return Err(Self::position_conversion_error(py, PyErr::fetch(py)));
             }
             push(position, value);
             position += 1;
@@ -1154,7 +1186,11 @@ impl Mutibs {
                 let mut index = *start;
                 while (*step > 0 && index < *stop) || (*step < 0 && index > *stop) {
                     flip(index)?;
-                    index += *step;
+                    // An unrepresentable next index is already past stop.
+                    let Some(next) = index.checked_add(*step) else {
+                        break;
+                    };
+                    index = next;
                 }
                 Ok(())
             }
@@ -1376,7 +1412,7 @@ impl Mutibs {
         let count = if step > 0 {
             (stop as i128 - start as i128 - 1) / step as i128 + 1
         } else {
-            (start as i128 - stop as i128 - 1) / (-step) as i128 + 1
+            (start as i128 - stop as i128 - 1) / -(step as i128) + 1
         };
         let last = start as i128 + step as i128 * (count - 1);
         if last < -(len as i128) || last >= len as i128 {
@@ -1418,7 +1454,8 @@ impl Mutibs {
             } as usize;
             debug_assert!(index < len);
             unsafe { bv.set_unchecked(index, value) };
-            element += step;
+            // Only the unused increment after the last element can overflow.
+            element = element.wrapping_add(step);
         }
         Ok(())
     }

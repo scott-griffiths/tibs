@@ -41,7 +41,7 @@ fn zero_length_error(signed: bool) -> PyErr {
 
 /// Apply `__index__`, so that anything Python accepts as an integer reaches
 /// the `int.to_bytes` call below with the right type and the right error.
-fn to_index<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+pub(crate) fn to_index<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     if value.is_instance_of::<PyInt>() {
         return Ok(value.clone());
     }
