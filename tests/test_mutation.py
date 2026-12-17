@@ -1,9 +1,11 @@
 #!/usr/bin/env python
 
+import copy
+import math
+import sys
+
 import pytest
 from tibs import Tibs, Mutibs
-import math
-import copy
 
 
 class TestNoPosAttribute:
@@ -73,6 +75,15 @@ class TestNoPosAttribute:
             a += 'se'
         with pytest.raises(ValueError):
             a += 'float:32'
+
+
+@pytest.mark.parametrize("cls", [Tibs, Mutibs])
+@pytest.mark.parametrize(
+    "position, expected",
+    [(sys.maxsize, "0b1011"), (-sys.maxsize - 1, "0b1101")],
+)
+def test_inserted_clips_platform_sized_positions(cls, position, expected):
+    assert cls("0b101").inserted(position, "0b1") == Tibs(expected)
 
 
 def test_not_byte_aligned():

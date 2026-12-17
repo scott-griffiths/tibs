@@ -181,6 +181,16 @@ class TestSingleBitSearch:
 
 
 class TestShift:
+    @pytest.mark.parametrize("cls", [Tibs, Mutibs])
+    @pytest.mark.parametrize("direction", ["left", "right"])
+    def test_shift_by_largest_supported_integer(self, cls, direction):
+        bits = cls("0b101")
+
+        n = 2**63 - 1
+        shifted = bits << n if direction == "left" else bits >> n
+
+        assert shifted == cls.from_zeros(3)
+
     def test_shift_left(self):
         s = Tibs.from_string("0b1010")
         t = s << 1
@@ -219,6 +229,12 @@ class TestShift:
 
 
 class TestReplace:
+    @pytest.mark.parametrize("cls", [Tibs, Mutibs])
+    def test_replaced_accepts_largest_supported_maximum_count(self, cls):
+        replaced = cls("0b10101").replaced("0b1", "0b0", count=2**63 - 1)
+
+        assert replaced == Tibs("0b00000")
+
     def test_replace1(self):
         a = Mutibs("0b1")
         a.replace("0b1", "0b0", byte_aligned=True)
@@ -1295,6 +1311,13 @@ class TestAllAndAny:
 
 
 class TestMoreMisc:
+    @pytest.mark.parametrize("cls", [Tibs, Mutibs])
+    @pytest.mark.parametrize(
+        "method,expected",
+        [("rotated_left", "0b011"), ("rotated_right", "0b110")],
+    )
+    def test_rotation_by_largest_supported_integer(self, cls, method, expected):
+        assert getattr(cls("0b101"), method)(2**63 - 1) == Tibs(expected)
 
     def test_ror(self):
         a = Tibs("0b11001").to_mutibs()
