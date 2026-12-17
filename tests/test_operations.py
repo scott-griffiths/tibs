@@ -3,6 +3,7 @@
 import pytest
 import copy
 import pickle
+import sys
 from tibs import Tibs, Mutibs, Codec
 
 
@@ -1116,6 +1117,12 @@ class TestPickle:
 
 
 class TestSet:
+    @pytest.mark.parametrize("cls", [Tibs, Mutibs])
+    @pytest.mark.parametrize("positions", [range(0, 1, 2**100), range(2**100, 0)])
+    def test_position_ranges_use_the_positions_the_range_yields(self, cls, positions):
+        bits = cls.from_zeros(3)
+        assert bits.with_set(positions) == bits.with_set(list(positions))
+
     def test_set(self):
         a = Tibs.from_zeros(16)
         a = a.to_mutibs()
@@ -1173,6 +1180,11 @@ class TestSet:
 
 
 class TestInvert:
+    @pytest.mark.parametrize("cls", [Tibs, Mutibs])
+    def test_inverted_stops_before_the_range_step_overflows(self, cls):
+        positions = range(1, 2, sys.maxsize)
+        assert cls.from_zeros(3).inverted(positions) == Tibs("0b010")
+
     def test_invert_bits(self):
         a = Mutibs("0b111000")
         a.invert(range(len(a)))

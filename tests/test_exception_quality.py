@@ -76,6 +76,15 @@ def test_position_methods_treat_an_oversized_integer_as_out_of_range(cls, method
         getattr(bits, method)(OVERSIZED_INDEX)
 
 
+@pytest.mark.parametrize("cls", [Tibs, Mutibs])
+@pytest.mark.parametrize("container", [list, tuple, iter])
+def test_position_iterables_treat_an_oversized_item_as_out_of_range(cls, container):
+    bits = cls("0b1")
+
+    with pytest.raises(IndexError):
+        bits.with_set(container([OVERSIZED_INDEX]))
+
+
 def test_mutable_subscription_treats_an_oversized_integer_as_out_of_range():
     bits = Mutibs("0b1")
 

@@ -143,6 +143,14 @@ def test_read_values_with_a_count():
     assert r.pos == 16
 
 
+def test_read_values_reports_an_unrepresentable_count_as_a_value_error():
+    r = Reader(Tibs("0x01"))
+
+    with pytest.raises(ValueError, match="too large to represent"):
+        r.read_values("u8", 2**100)
+    assert r.pos == 0
+
+
 def test_read_values_without_a_count_reads_the_whole_items_that_fit():
     r = Reader(Tibs("0x0102030405"))
     r.read_values("u8", 2)
